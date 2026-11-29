@@ -1,0 +1,21 @@
+local html = require('cp.primitives.html')
+local source = [[<main><div id="first" class="box big" data-x="hello-world"><span class="big">one</span><span disabled>two</span></div><div class="box" data-x="hello other"></div></main>]]
+local doc, err = html.parse(source)
+assert(doc, err)
+local function count(nodes, expected) assert(#nodes == expected, ('expected %d, got %d'):format(expected, #nodes)) end
+count(doc:findByTag('DIV'), 2)
+count(doc:findByClassName('big'), 2)
+count(doc:findByAttribute('disabled'), 1)
+count(doc:findById('first'), 1)
+local first = doc:findById('first')[1]
+count(doc:findByTag('div', first), 1)
+count(doc:querySelectorAll('main > div.box'), 2)
+count(doc:querySelectorAll('div.box > span.big'), 1)
+count(doc:querySelectorAll('main span'), 2)
+count(doc:querySelectorAll('[data-x^="hello"][data-x$="world"]'), 1)
+count(doc:querySelectorAll('[data-x~="other"]'), 1)
+count(doc:querySelectorAll('main span', first), 0)
+assert(doc:querySelector('#first'):id() == first:id())
+local invalid, message = doc:querySelectorAll('div + span')
+assert(not invalid and message)
+print('HTML primitive tests passed')
