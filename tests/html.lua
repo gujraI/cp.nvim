@@ -18,4 +18,11 @@ count(doc:querySelectorAll('main span', first), 0)
 assert(doc:querySelector('#first'):id() == first:id())
 local invalid, message = doc:querySelectorAll('div + span')
 assert(not invalid and message)
+local special = assert(html.parse('<main><script class="code">x < y</script><style id="theme">p { color: red; }</style></main>'))
+local script = special:findByTag('script')[1]
+local style = special:findById('theme')[1]
+assert(script and script:type() == 'script_element')
+assert(style and style:type() == 'style_element')
+count(special:querySelectorAll('main > script.code'), 1)
+count(special:querySelectorAll('main > style#theme'), 1)
 print('HTML primitive tests passed')
