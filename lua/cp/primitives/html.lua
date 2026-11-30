@@ -126,6 +126,11 @@ local function parse_selector(selector)
         local value = ident()
         if not value then return nil, 'Expected identifier at position ' .. i end
         table.insert(part.tests, { kind = c, value = value })
+      elseif c == ':' then
+        i = i + 1
+        local name = ident()
+        if name ~= 'first-child' then return nil, 'Unsupported pseudo-class at position ' .. i end
+        table.insert(part.tests, { kind = 'first-child' })
       elseif c == '[' then
         i = i + 1; whitespace()
         local name = ident()
@@ -165,11 +170,17 @@ local function parse_selector(selector)
   return parts, combinators
 end
 
-local function matches(meta, part)
+local function matches(doc, node, meta, part)
   if part.tag and part.tag ~= '*' and meta.tag ~= part.tag then return false end
   for _, test in ipairs(part.tests) do
     if test.kind == '.' then if not meta.classes[test.value] then return false end
     elseif test.kind == '#' then if meta.attrs.id ~= test.value then return false end
+    elseif test.kind == 'first-child' then
+      local sibling = node:prev_named_sibling()
+      while sibling do
+        if doc.metadata[sibling:id()] then return false end
+        sibling = sibling:prev_named_sibling()
+      end
     else
       local v, op, expected = meta.attrs[test.name], test.op, test.value
       if v == nil then return false end
@@ -189,7 +200,7 @@ function Document:querySelectorAll(selector, root)
   if not parts then return nil, combinators end
   local function match_chain(node, index)
     local meta = self.metadata[node:id()]
-    if not meta or not matches(meta, parts[index]) then return false end
+    if not meta or not matches(self, node, meta, parts[index]) then return false end
     if index == 1 then return true end
     local combinator = combinators[index - 1]
     if combinator == '+' or combinator == '~' then

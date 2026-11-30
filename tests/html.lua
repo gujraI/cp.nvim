@@ -43,4 +43,14 @@ for _, selector in ipairs({ 'p +', 'p ~', 'p + ~ div', '+ p' }) do
   local result, parse_error = siblings:querySelectorAll(selector)
   assert(not result and parse_error, selector)
 end
+local first_children = assert(html.parse('<main><!-- comment --> text <p class="first">A</p><p>B</p><section><h2>H</h2><p>C</p></section></main>'))
+count(first_children:querySelectorAll('main > p:first-child'), 1)
+count(first_children:querySelectorAll('section > p:first-child'), 0)
+count(first_children:querySelectorAll('section > h2:first-child'), 1)
+count(first_children:querySelectorAll(':first-child + p'), 2)
+count(first_children:querySelectorAll('p:first-child', first_children:findByTag('section')[1]), 0)
+for _, selector in ipairs({ ':nth-child(2)', ':first-child(2)', ':' }) do
+  local result, parse_error = first_children:querySelectorAll(selector)
+  assert(not result and parse_error, selector)
+end
 print('HTML primitive tests passed')
