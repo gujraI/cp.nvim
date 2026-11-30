@@ -26,7 +26,8 @@ not change the document's indexes. Attribute names and tags are lowercase.
 The supported selector subset is tags, `*`, classes, IDs, attribute presence
 and `=`, `~=`, `|=`, `^=`, `$=`, `*=` comparisons, compound selectors, and
 child (`>`), descendant, adjacent sibling (`+`), and general sibling (`~`)
-combinators, and the `:first-child` pseudo-class. CSS escapes, selector lists,
+combinators, and the `:first-child` and `:nth-child(an+b)` pseudo-classes (including
+integer, `odd`, and `even` forms). The `of selector` syntax is not supported. CSS escapes, selector lists,
 and other pseudo-classes are not supported. Attribute values are matched
 as they appear in source, without entity decoding.
 

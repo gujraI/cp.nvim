@@ -99,6 +99,19 @@ function Document:findByClassName(class, root) return filter(self.classes[class]
 function Document:findByAttribute(name, root) return filter(self.attributes[name:lower()], root) end
 function Document:findById(id, root) return filter(self.ids[id], root) end
 
+local function parse_nth(expression)
+  expression = expression:match('^%s*(.-)%s*$'):lower()
+  if expression == 'odd' then return 2, 1 end
+  if expression == 'even' then return 2, 0 end
+  if expression:match('^[+-]?%d+$') then return 0, tonumber(expression) end
+  local coefficient, sign, offset = expression:match('^([+-]?%d*)n%s*([+-])%s*(%d+)$')
+  if not coefficient then coefficient = expression:match('^([+-]?%d*)n$') end
+  if not coefficient then return nil end
+  local a = coefficient == '' and 1 or coefficient == '+' and 1 or coefficient == '-' and -1 or tonumber(coefficient)
+  if not a then return nil end
+  return a, offset and tonumber(offset) * (sign == '-' and -1 or 1) or 0
+end
+
 -- Parse a deliberately bounded CSS subset; reject anything we cannot interpret.
 local function parse_selector(selector)
   local i, n, parts, combinators = 1, #selector, {}, {}
@@ -129,8 +142,17 @@ local function parse_selector(selector)
       elseif c == ':' then
         i = i + 1
         local name = ident()
-        if name ~= 'first-child' then return nil, 'Unsupported pseudo-class at position ' .. i end
-        table.insert(part.tests, { kind = 'first-child' })
+        if name == 'first-child' then
+          table.insert(part.tests, { kind = 'first-child' })
+        elseif name == 'nth-child' then
+          if selector:sub(i, i) ~= '(' then return nil, 'Expected ( after :nth-child' end
+          local ending = selector:find(')', i + 1, true)
+          if not ending then return nil, 'Unterminated :nth-child' end
+          local a, b = parse_nth(selector:sub(i + 1, ending - 1))
+          if not a then return nil, 'Invalid :nth-child expression' end
+          i = ending + 1
+          table.insert(part.tests, { kind = 'nth-child', a = a, b = b })
+        else return nil, 'Unsupported pseudo-class at position ' .. i end
       elseif c == '[' then
         i = i + 1; whitespace()
         local name = ident()
@@ -175,11 +197,20 @@ local function matches(doc, node, meta, part)
   for _, test in ipairs(part.tests) do
     if test.kind == '.' then if not meta.classes[test.value] then return false end
     elseif test.kind == '#' then if meta.attrs.id ~= test.value then return false end
-    elseif test.kind == 'first-child' then
+    elseif test.kind == 'first-child' or test.kind == 'nth-child' then
+      local position = 1
       local sibling = node:prev_named_sibling()
       while sibling do
-        if doc.metadata[sibling:id()] then return false end
+        if doc.metadata[sibling:id()] then position = position + 1 end
         sibling = sibling:prev_named_sibling()
+      end
+      if test.kind == 'first-child' then
+        if position ~= 1 then return false end
+      elseif test.a == 0 then
+        if position ~= test.b then return false end
+      else
+        local n = (position - test.b) / test.a
+        if n < 0 or n % 1 ~= 0 then return false end
       end
     else
       local v, op, expected = meta.attrs[test.name], test.op, test.value

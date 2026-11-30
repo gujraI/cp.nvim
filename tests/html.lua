@@ -49,8 +49,17 @@ count(first_children:querySelectorAll('section > p:first-child'), 0)
 count(first_children:querySelectorAll('section > h2:first-child'), 1)
 count(first_children:querySelectorAll(':first-child + p'), 2)
 count(first_children:querySelectorAll('p:first-child', first_children:findByTag('section')[1]), 0)
-for _, selector in ipairs({ ':nth-child(2)', ':first-child(2)', ':' }) do
+for _, selector in ipairs({ ':nth-child()', ':nth-child(2 n)', ':nth-child(2n+)', ':nth-child(2 of p)', ':nth-child(2', ':first-child(2)', ':' }) do
   local result, parse_error = first_children:querySelectorAll(selector)
   assert(not result and parse_error, selector)
 end
+count(first_children:querySelectorAll('main > :nth-child(2)'), 1)
+count(first_children:querySelectorAll('main > p:nth-child(2)'), 1)
+count(first_children:querySelectorAll('main > :nth-child(odd)'), 2)
+count(first_children:querySelectorAll('main > :nth-child(even)'), 1)
+count(first_children:querySelectorAll('main > :nth-child(2n + 1)'), 2)
+count(first_children:querySelectorAll('main > :nth-child(-n+2)'), 2)
+count(first_children:querySelectorAll('main > :nth-child(0n+2)'), 1)
+count(first_children:querySelectorAll('main > :nth-child(0)'), 0)
+count(first_children:querySelectorAll('p:nth-child(2)', first_children:findByTag('section')[1]), 1)
 print('HTML primitive tests passed')
