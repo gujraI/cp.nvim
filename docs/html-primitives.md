@@ -25,8 +25,8 @@ not change the document's indexes. Attribute names and tags are lowercase.
 
 The supported selector subset is tags, `*`, classes, IDs, attribute presence
 and `=`, `~=`, `|=`, `^=`, `$=`, `*=` comparisons, compound selectors, and
-child (`>`) and descendant combinators. CSS escapes, selector lists, sibling
-combinators, and pseudo-classes are not supported. Attribute values are matched
+child (`>`), descendant, adjacent sibling (`+`), and general sibling (`~`)
+combinators. CSS escapes, selector lists, and pseudo-classes are not supported. Attribute values are matched
 as they appear in source, without entity decoding.
 
 Run the focused tests with an installed HTML parser:

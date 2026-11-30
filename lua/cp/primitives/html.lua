@@ -154,8 +154,9 @@ local function parse_selector(selector)
     table.insert(parts, part)
     local space = whitespace()
     if i > n then break end
-    if selector:sub(i, i) == '>' then
-      i = i + 1; whitespace(); table.insert(combinators, '>')
+    local combinator = selector:sub(i, i)
+    if combinator == '>' or combinator == '+' or combinator == '~' then
+      i = i + 1; whitespace(); table.insert(combinators, combinator)
     elseif space then table.insert(combinators, ' ')
     else return nil, 'Unsupported selector at position ' .. i end
     if i > n then return nil, 'Expected selector after combinator' end
@@ -190,8 +191,21 @@ function Document:querySelectorAll(selector, root)
     local meta = self.metadata[node:id()]
     if not meta or not matches(meta, parts[index]) then return false end
     if index == 1 then return true end
+    local combinator = combinators[index - 1]
+    if combinator == '+' or combinator == '~' then
+      local sibling = node:prev_named_sibling()
+      while sibling do
+        if self.metadata[sibling:id()] then
+          if not within(sibling, root) then return false end
+          if match_chain(sibling, index - 1) then return true end
+          if combinator == '+' then return false end
+        end
+        sibling = sibling:prev_named_sibling()
+      end
+      return false
+    end
     local parent = meta.parent
-    if combinators[index - 1] == '>' then return parent ~= nil and within(parent, root) and match_chain(parent, index - 1) end
+    if combinator == '>' then return parent ~= nil and within(parent, root) and match_chain(parent, index - 1) end
     while parent and within(parent, root) do
       if match_chain(parent, index - 1) then return true end
       parent = self.metadata[parent:id()].parent
