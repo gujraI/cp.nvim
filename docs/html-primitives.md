@@ -18,6 +18,11 @@ node and include that node when it matches; selector ancestors are restricted
 to that root. `querySelector` returns the first match or nil. Invalid or
 unsupported selectors return `nil, error`.
 
+`doc:getMetadata(node)` returns the element's `tag`, `parent` element node,
+`attrs` map, and `classes` set, or `nil` if the node is not an indexed element
+in this snapshot. The attribute and class tables are copies; changing them does
+not change the document's indexes. Attribute names and tags are lowercase.
+
 The supported selector subset is tags, `*`, classes, IDs, attribute presence
 and `=`, `~=`, `|=`, `^=`, `$=`, `*=` comparisons, compound selectors, and
 child (`>`) and descendant combinators. CSS escapes, selector lists, sibling

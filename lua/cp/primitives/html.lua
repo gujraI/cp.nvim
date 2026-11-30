@@ -79,6 +79,21 @@ local function filter(list, root)
   return result
 end
 
+---Return metadata for an indexed element, or nil for another node.
+---The returned tables are copies and can be modified safely.
+---@param node TSNode
+---@return table|nil
+function Document:getMetadata(node)
+  local meta = self.metadata[node:id()]
+  if not meta then return nil end
+  return {
+    tag = meta.tag,
+    parent = meta.parent,
+    attrs = vim.deepcopy(meta.attrs),
+    classes = vim.deepcopy(meta.classes),
+  }
+end
+
 function Document:findByTag(tag, root) return filter(self.tags[tag:lower()], root) end
 function Document:findByClassName(class, root) return filter(self.classes[class], root) end
 function Document:findByAttribute(name, root) return filter(self.attributes[name:lower()], root) end

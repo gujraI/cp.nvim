@@ -8,6 +8,13 @@ count(doc:findByClassName('big'), 2)
 count(doc:findByAttribute('disabled'), 1)
 count(doc:findById('first'), 1)
 local first = doc:findById('first')[1]
+local meta = doc:getMetadata(first)
+assert(meta.tag == 'div' and meta.attrs.id == 'first' and meta.classes.box)
+assert(meta.parent:id() == doc:findByTag('main')[1]:id())
+meta.attrs.id = 'changed'
+meta.classes.box = nil
+assert(doc:getMetadata(first).attrs.id == 'first' and doc:getMetadata(first).classes.box)
+assert(doc:getMetadata(doc.root) == nil)
 count(doc:findByTag('div', first), 1)
 count(doc:querySelectorAll('main > div.box'), 2)
 count(doc:querySelectorAll('div.box > span.big'), 1)
