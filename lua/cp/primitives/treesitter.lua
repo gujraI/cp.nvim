@@ -3,7 +3,8 @@ local M = {}
 ---Parse a source string with an installed Tree-sitter parser.
 ---@param source string
 ---@param language string
----@return TSTree|nil, string|nil
+---@return TSTree|nil tree Parsed tree, or nil on failure.
+---@return string|nil error Parser error, if any.
 function M.parse(source, language)
   local ok, parser = pcall(vim.treesitter.get_string_parser, source, language)
   if not ok then

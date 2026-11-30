@@ -1,12 +1,36 @@
 local treesitter = require('cp.primitives.treesitter')
 local M = {}
+---@class CpHtmlMetadata
+---@field tag string|nil Lowercase tag, if present in the parse tree.
+---@field parent TSNode|nil Parent element node.
+---@field attrs table<string, string> Attribute names and raw values.
+---@field classes table<string, boolean> Set of class names.
+
+---@class CpHtmlDocument
+---@field source string
+---@field tree TSTree
+---@field root TSNode
+---@field elements TSNode[]
+---@field tags table<string, TSNode[]>
+---@field classes table<string, TSNode[]>
+---@field attributes table<string, TSNode[]>
+---@field ids table<string, TSNode[]>
+---@field metadata table<integer, CpHtmlMetadata>
 local Document = {}
 Document.__index = Document
 
+---Get a node's source text.
+---@param node TSNode
+---@param source string
+---@return string
 local function text(node, source)
   return vim.treesitter.get_node_text(node, source)
 end
 
+---Append a node to an index entry in document order.
+---@param index table<string, TSNode[]>
+---@param key string
+---@param node TSNode
 local function add(index, key, node)
   index[key] = index[key] or {}
   table.insert(index[key], node)
@@ -14,11 +38,15 @@ end
 
 ---Parse HTML and construct an immutable search snapshot.
 ---@param source string
----@return table|nil, string|nil
+---@return CpHtmlDocument|nil document Parsed snapshot, or nil on failure.
+---@return string|nil error Parser error, if any.
 function M.parse(source)
   local tree, err = treesitter.parse(source, 'html')
   if not tree then return nil, err end
   local doc = setmetatable({ source = source, tree = tree, root = tree:root(), elements = {}, tags = {}, classes = {}, attributes = {}, ids = {}, metadata = {} }, Document)
+  ---Index an element and recursively visit its children.
+  ---@param node TSNode
+  ---@param parent TSNode|nil
   local function visit(node, parent)
     local kind = node:type()
     local current = parent
@@ -63,6 +91,10 @@ function M.parse(source)
   return doc
 end
 
+---Check whether a node is within the inclusive search root.
+---@param node TSNode
+---@param root TSNode|nil
+---@return boolean
 local function within(node, root)
   if not root then return true end
   local current = node
@@ -73,6 +105,10 @@ local function within(node, root)
   return false
 end
 
+---Filter an ordered node list to an inclusive search root.
+---@param list TSNode[]|nil
+---@param root TSNode|nil
+---@return TSNode[]
 local function filter(list, root)
   local result = {}
   for _, node in ipairs(list or {}) do if within(node, root) then table.insert(result, node) end end
@@ -82,7 +118,7 @@ end
 ---Return metadata for an indexed element, or nil for another node.
 ---The returned tables are copies and can be modified safely.
 ---@param node TSNode
----@return table|nil
+---@return CpHtmlMetadata|nil metadata
 function Document:getMetadata(node)
   local meta = self.metadata[node:id()]
   if not meta then return nil end
@@ -94,11 +130,31 @@ function Document:getMetadata(node)
   }
 end
 
+---Find elements by case-insensitive tag name.
+---@param tag string
+---@param root? TSNode Inclusive search root.
+---@return TSNode[] nodes In document order.
 function Document:findByTag(tag, root) return filter(self.tags[tag:lower()], root) end
+---Find elements containing a class name.
+---@param class string
+---@param root? TSNode Inclusive search root.
+---@return TSNode[] nodes In document order.
 function Document:findByClassName(class, root) return filter(self.classes[class], root) end
+---Find elements with an attribute, regardless of its value.
+---@param name string
+---@param root? TSNode Inclusive search root.
+---@return TSNode[] nodes In document order.
 function Document:findByAttribute(name, root) return filter(self.attributes[name:lower()], root) end
+---Find all elements with an ID, including duplicate IDs.
+---@param id string
+---@param root? TSNode Inclusive search root.
+---@return TSNode[] nodes In document order.
 function Document:findById(id, root) return filter(self.ids[id], root) end
 
+---Parse an nth-child expression into coefficients of an+b.
+---@param expression string
+---@return integer|nil a Nil for an invalid expression.
+---@return integer|nil b
 local function parse_nth(expression)
   expression = expression:match('^%s*(.-)%s*$'):lower()
   if expression == 'odd' then return 2, 1 end
@@ -112,14 +168,33 @@ local function parse_nth(expression)
   return a, offset and tonumber(offset) * (sign == '-' and -1 or 1) or 0
 end
 
--- Parse a deliberately bounded CSS subset; reject anything we cannot interpret.
+---@class CpHtmlSelectorTest
+---@field kind string
+---@field value? string
+---@field name? string
+---@field op? string
+---@field a? integer
+---@field b? integer
+
+---@class CpHtmlSelectorPart
+---@field tag? string
+---@field tests CpHtmlSelectorTest[]
+
+---Parse the supported CSS subset, rejecting unsupported syntax.
+---@param selector string
+---@return CpHtmlSelectorPart[]|nil parts
+---@return string[]|string combinators_or_error
 local function parse_selector(selector)
   local i, n, parts, combinators = 1, #selector, {}, {}
+  ---Advance past whitespace.
+  ---@return boolean consumed
   local function whitespace()
     local start = i
     while i <= n and selector:sub(i, i):match('%s') do i = i + 1 end
     return i > start
   end
+  ---Read an identifier at the current position.
+  ---@return string|nil identifier
   local function ident()
     local s, e = selector:find('^[%w_-]+', i)
     if not s then return nil end
@@ -192,6 +267,12 @@ local function parse_selector(selector)
   return parts, combinators
 end
 
+---Check whether one element matches a compound selector.
+---@param doc CpHtmlDocument
+---@param node TSNode
+---@param meta CpHtmlMetadata
+---@param part CpHtmlSelectorPart
+---@return boolean
 local function matches(doc, node, meta, part)
   if part.tag and part.tag ~= '*' and meta.tag ~= part.tag then return false end
   for _, test in ipairs(part.tests) do
@@ -226,9 +307,18 @@ local function matches(doc, node, meta, part)
   return true
 end
 
+---Find all elements matching a supported selector.
+---@param selector string
+---@param root? TSNode Inclusive search root; relationships stay within it.
+---@return TSNode[]|nil nodes In document order, or nil for an invalid selector.
+---@return string|nil error
 function Document:querySelectorAll(selector, root)
   local parts, combinators = parse_selector(selector)
   if not parts then return nil, combinators end
+  ---Match the selector chain backwards from a candidate.
+  ---@param node TSNode
+  ---@param index integer
+  ---@return boolean
   local function match_chain(node, index)
     local meta = self.metadata[node:id()]
     if not meta or not matches(self, node, meta, parts[index]) then return false end
@@ -263,6 +353,11 @@ function Document:querySelectorAll(selector, root)
   return result
 end
 
+---Find the first element matching a supported selector.
+---@param selector string
+---@param root? TSNode Inclusive search root.
+---@return TSNode|nil node Nil when no element matches or the selector is invalid.
+---@return string|nil error Present for an invalid selector.
 function Document:querySelector(selector, root)
   local nodes, err = self:querySelectorAll(selector, root)
   if not nodes then return nil, err end
