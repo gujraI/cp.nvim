@@ -89,8 +89,8 @@ function Document:getMetadata(node)
   return {
     tag = meta.tag,
     parent = meta.parent,
-    attrs = vim.deepcopy(meta.attrs),
-    classes = vim.deepcopy(meta.classes),
+    attrs = vim.tbl_extend("force", {}, meta.attrs),
+    classes = vim.tbl_extend("force", {}, meta.classes),
   }
 end
 
