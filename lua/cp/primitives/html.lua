@@ -116,7 +116,7 @@ local function filter(list, root)
 end
 
 ---Return metadata for an indexed element, or nil for another node.
----The returned tables are copies and can be modified safely.
+---The returned attribute and class tables are shallow copies.
 ---@param node TSNode
 ---@return CpHtmlMetadata|nil metadata
 function Document:getMetadata(node)
@@ -168,7 +168,7 @@ local function parse_nth(expression)
   return a, offset and tonumber(offset) * (sign == '-' and -1 or 1) or 0
 end
 
----@class CpHtmlSelectorTest
+---@class CpHtmlSelectorConstraint
 ---@field kind string
 ---@field value? string
 ---@field name? string
@@ -176,16 +176,16 @@ end
 ---@field a? integer
 ---@field b? integer
 
----@class CpHtmlSelectorPart
+---@class CpHtmlSelectorCompound
 ---@field tag? string
----@field tests CpHtmlSelectorTest[]
+---@field constraints CpHtmlSelectorConstraint[]
 
 ---Parse the supported CSS subset, rejecting unsupported syntax.
 ---@param selector string
----@return CpHtmlSelectorPart[]|nil parts
+---@return CpHtmlSelectorCompound[]|nil compounds
 ---@return string[]|string combinators_or_error
 local function parse_selector(selector)
-  local i, n, parts, combinators = 1, #selector, {}, {}
+  local i, n, compounds, combinators = 1, #selector, {}, {}
   ---Advance past whitespace.
   ---@return boolean consumed
   local function whitespace()
@@ -203,22 +203,22 @@ local function parse_selector(selector)
   end
   whitespace()
   while i <= n do
-    local part = { tests = {} }
+    local compound = { constraints = {} }
     local c = selector:sub(i, i)
-    if c == '*' then i = i + 1; part.tag = '*'
-    elseif c:match('[%a_]') then part.tag = ident():lower() end
+    if c == '*' then i = i + 1; compound.tag = '*'
+    elseif c:match('[%a_]') then compound.tag = ident():lower() end
     while i <= n do
       c = selector:sub(i, i)
       if c == '.' or c == '#' then
         i = i + 1
         local value = ident()
         if not value then return nil, 'Expected identifier at position ' .. i end
-        table.insert(part.tests, { kind = c, value = value })
+        table.insert(compound.constraints, { kind = c, value = value })
       elseif c == ':' then
         i = i + 1
         local name = ident()
         if name == 'first-child' then
-          table.insert(part.tests, { kind = 'first-child' })
+          table.insert(compound.constraints, { kind = 'first-child' })
         elseif name == 'nth-child' then
           if selector:sub(i, i) ~= '(' then return nil, 'Expected ( after :nth-child' end
           local ending = selector:find(')', i + 1, true)
@@ -226,7 +226,7 @@ local function parse_selector(selector)
           local a, b = parse_nth(selector:sub(i + 1, ending - 1))
           if not a then return nil, 'Invalid :nth-child expression' end
           i = ending + 1
-          table.insert(part.tests, { kind = 'nth-child', a = a, b = b })
+          table.insert(compound.constraints, { kind = 'nth-child', a = a, b = b })
         else return nil, 'Unsupported pseudo-class at position ' .. i end
       elseif c == '[' then
         i = i + 1; whitespace()
@@ -249,11 +249,11 @@ local function parse_selector(selector)
         end
         if selector:sub(i, i) ~= ']' then return nil, 'Expected ] at position ' .. i end
         i = i + 1
-        table.insert(part.tests, { kind = 'attr', name = name:lower(), op = op, value = value })
+        table.insert(compound.constraints, { kind = 'attr', name = name:lower(), op = op, value = value })
       else break end
     end
-    if not part.tag and #part.tests == 0 then return nil, 'Expected selector at position ' .. i end
-    table.insert(parts, part)
+    if not compound.tag and #compound.constraints == 0 then return nil, 'Expected selector at position ' .. i end
+    table.insert(compounds, compound)
     local space = whitespace()
     if i > n then break end
     local combinator = selector:sub(i, i)
@@ -263,38 +263,38 @@ local function parse_selector(selector)
     else return nil, 'Unsupported selector at position ' .. i end
     if i > n then return nil, 'Expected selector after combinator' end
   end
-  if #parts == 0 then return nil, 'Empty selector' end
-  return parts, combinators
+  if #compounds == 0 then return nil, 'Empty selector' end
+  return compounds, combinators
 end
 
 ---Check whether one element matches a compound selector.
 ---@param doc CpHtmlDocument
 ---@param node TSNode
 ---@param meta CpHtmlMetadata
----@param part CpHtmlSelectorPart
+---@param compound CpHtmlSelectorCompound
 ---@return boolean
-local function matches(doc, node, meta, part)
-  if part.tag and part.tag ~= '*' and meta.tag ~= part.tag then return false end
-  for _, test in ipairs(part.tests) do
-    if test.kind == '.' then if not meta.classes[test.value] then return false end
-    elseif test.kind == '#' then if meta.attrs.id ~= test.value then return false end
-    elseif test.kind == 'first-child' or test.kind == 'nth-child' then
+local function matches(doc, node, meta, compound)
+  if compound.tag and compound.tag ~= '*' and meta.tag ~= compound.tag then return false end
+  for _, constraint in ipairs(compound.constraints) do
+    if constraint.kind == '.' then if not meta.classes[constraint.value] then return false end
+    elseif constraint.kind == '#' then if meta.attrs.id ~= constraint.value then return false end
+    elseif constraint.kind == 'first-child' or constraint.kind == 'nth-child' then
       local position = 1
       local sibling = node:prev_named_sibling()
       while sibling do
         if doc.metadata[sibling:id()] then position = position + 1 end
         sibling = sibling:prev_named_sibling()
       end
-      if test.kind == 'first-child' then
+      if constraint.kind == 'first-child' then
         if position ~= 1 then return false end
-      elseif test.a == 0 then
-        if position ~= test.b then return false end
+      elseif constraint.a == 0 then
+        if position ~= constraint.b then return false end
       else
-        local n = (position - test.b) / test.a
+        local n = (position - constraint.b) / constraint.a
         if n < 0 or n % 1 ~= 0 then return false end
       end
     else
-      local v, op, expected = meta.attrs[test.name], test.op, test.value
+      local v, op, expected = meta.attrs[constraint.name], constraint.op, constraint.value
       if v == nil then return false end
       if op == '=' and v ~= expected then return false end
       if op == '~=' and not (' ' .. v:gsub('[\t\r\n\f]', ' ') .. ' '):find(' ' .. expected .. ' ', 1, true) then return false end
@@ -313,15 +313,15 @@ end
 ---@return TSNode[]|nil nodes In document order, or nil for an invalid selector.
 ---@return string|nil error
 function Document:querySelectorAll(selector, root)
-  local parts, combinators = parse_selector(selector)
-  if not parts then return nil, combinators end
+  local compounds, combinators = parse_selector(selector)
+  if not compounds then return nil, combinators end
   ---Match the selector chain backwards from a candidate.
   ---@param node TSNode
   ---@param index integer
   ---@return boolean
   local function match_chain(node, index)
     local meta = self.metadata[node:id()]
-    if not meta or not matches(self, node, meta, parts[index]) then return false end
+    if not meta or not matches(self, node, meta, compounds[index]) then return false end
     if index == 1 then return true end
     local combinator = combinators[index - 1]
     if combinator == '+' or combinator == '~' then
@@ -344,11 +344,11 @@ function Document:querySelectorAll(selector, root)
     end
     return false
   end
-  local last = parts[#parts]
+  local last = compounds[#compounds]
   local candidates = last.tag and last.tag ~= '*' and (self.tags[last.tag] or {}) or self.elements
   local result = {}
   for _, node in ipairs(candidates) do
-    if within(node, root) and match_chain(node, #parts) then table.insert(result, node) end
+    if within(node, root) and match_chain(node, #compounds) then table.insert(result, node) end
   end
   return result
 end
