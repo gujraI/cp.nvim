@@ -1,0 +1,2 @@
+# Generated character reference table; keep its entries stable and compact.
+lua/cp/primitives/html/entities.lua
