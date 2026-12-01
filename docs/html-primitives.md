@@ -33,3 +33,21 @@ as they appear in source, without entity decoding.
 
 Run the focused tests with an installed HTML parser:
 `nvim --headless -u NONE --cmd "set rtp^=." -l tests/html.lua`.
+
+## Content extraction
+
+`require('cp.primitives.html.content')` provides `inner_html(node, source)` and
+`text_content(node, source)`. Pass an element node and the same source string
+used to parse it; invalid node types return `nil, error`. `inner_html` returns
+exact source between the element's tags. Self-closing elements have empty
+content. `text_content` walks nested elements in source order, preserves
+whitespace, skips tags and comments, and includes script and style raw text.
+It does not add formatting for `<br>` or other elements.
+
+Text extraction decodes semicolon-terminated HTML named and numeric character
+references. Unknown or unterminated references remain unchanged. This is not
+an HTML rendering or browser-compatible parsing implementation: whitespace is
+not collapsed, and malformed HTML follows the Tree-sitter parse tree.
+
+Run the content tests with:
+`nvim --headless -u NONE --cmd "set rtp^=." -l tests/html_content.lua`.
