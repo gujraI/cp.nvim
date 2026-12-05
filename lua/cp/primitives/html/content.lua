@@ -22,11 +22,15 @@ local function content_range(node)
   end
   local first = node:named_child(0)
   if not first then return nil, nil, 'Element has no opening tag' end
+  -- A self-closing tag has no content: both boundaries are at the tag's end.
   if first:type() == 'self_closing_tag' then
     local _, ending = offsets(first)
     return ending, ending
   end
   if first:type() ~= 'start_tag' then return nil, nil, 'Element has no opening tag' end
+  -- Content begins after the opening tag and ends before the closing tag.
+  -- An element may close implicitly (for example, <li>); in that case the
+  -- element's own end is the content boundary because there is no end_tag.
   local _, start_byte = offsets(first)
   local _, end_byte = offsets(node)
   for child in node:iter_children() do
@@ -43,6 +47,7 @@ end
 function M.inner_html(node, source)
   local start_byte, end_byte, err = content_range(node)
   if not start_byte then return nil, err end
+  -- Tree-sitter uses zero-based, end-exclusive byte offsets; Lua starts at 1.
   return source:sub(start_byte + 1, end_byte)
 end
 
@@ -83,11 +88,15 @@ function M.text_content(node, source)
   ---@param first_byte integer
   ---@param last_byte integer
   local function visit(element, first_byte, last_byte)
+    -- Tree-sitter can leave whitespace between named nodes outside their ranges.
+    -- Track the previous end so those gaps survive the traversal.
     local cursor = first_byte
     for child in element:iter_children() do
       local begin_byte, finish_byte = offsets(child)
       if begin_byte >= first_byte and finish_byte <= last_byte and finish_byte > begin_byte then
         append_gap(cursor, begin_byte)
+        -- Keep text and decoded entities, recurse into elements, and skip tags
+        -- and comments. Raw script/style text is kept without entity decoding.
         local kind = child:type()
         if kind == 'text' or kind == 'raw_text' then
           table.insert(result, vim.treesitter.get_node_text(child, source))
@@ -100,6 +109,7 @@ function M.text_content(node, source)
         cursor = finish_byte
       end
     end
+    -- Preserve whitespace after the final child, including whitespace-only content.
     append_gap(cursor, last_byte)
   end
   visit(node, start_byte, end_byte)
