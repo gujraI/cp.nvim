@@ -1,0 +1,108 @@
+name: Tests/Neovim0.9
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-slim
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Neovim
+        id: cache-neovim
+        uses: actions/cache@v4
+        with:
+          path: nvim-linux64
+          key: neovim-${{ runner.os }}-${{ runner.arch }}-v0.9.0
+
+      - name: Fetch Neovim v0.9 tar and checksum
+        if: steps.cache-neovim.outputs.cache-hit != 'true'
+        run: | 
+          curl -fsSLO https://github.com/neovim/neovim/releases/download/v0.9.0/nvim-linux64.tar.gz
+          curl -fsSLO https://github.com/neovim/neovim/releases/download/v0.9.0/nvim-linux64.tar.gz.sha256sum
+  
+      - name: Verify checksum
+        if: steps.cache-neovim.outputs.cache-hit != 'true'
+        run: sha256sum -c nvim-linux64.tar.gz.sha256sum
+
+      - name: Extract tar
+        if: steps.cache-neovim.outputs.cache-hit != 'true'
+        run: tar -xzf nvim-linux64.tar.gz
+
+      - name: Verify version
+        run: |  
+            if ./nvim-linux64/bin/nvim --version | head -n 1 | grep -Fqx 'NVIM v0.9.0'; then
+              echo "Neovim version verified"
+            else
+              echo "Unexpected Neovim version"
+              exit 1
+            fi
+
+      - name: Cache HTML parser
+        id: cache-parser
+        uses: actions/cache@v4
+        with:
+          path: nvim-parser/parser/html.so
+          key: treesitter-html-${{ runner.os }}-${{ runner.arch }}-v0.20.1
+            
+      - name: Fetch HTML parser for Treesitter
+        if: steps.cache-parser.outputs.cache-hit != 'true'
+        run: git clone --branch v0.20.1 --depth 1 https://github.com/tree-sitter/tree-sitter-html.git
+
+      - name: Compile the parser
+        if: steps.cache-parser.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p nvim-parser/parser
+          cc -O2 -fPIC -shared \
+            -I tree-sitter-html/src \
+            tree-sitter-html/src/parser.c \
+            tree-sitter-html/src/scanner.c \
+            -o nvim-parser/parser/html.so
+
+      - name: Sanity test for parser
+        run: |
+          ./nvim-linux64/bin/nvim --headless -u NONE \
+            --cmd "set runtimepath+=$(pwd)/nvim-parser" \
+            -c "lua local ok, err = pcall(function()
+              local parser = vim.treesitter.get_string_parser('<p>hello</p>', 'html')
+              local tree = parser:parse()[1]
+              assert(tree:root():type() == 'document')
+              assert(not tree:root():has_error())
+            end)
+            if not ok then
+              print(err)
+              vim.cmd('cquit 1')
+            end" \
+            -c "qa!"
+            
+      - name: Fire away!
+        run: |
+          for test in tests/*.lua; do
+            echo "::group::Running $test"
+      
+            ./nvim-linux64/bin/nvim --headless -u NONE \
+              --cmd "set runtimepath+=$(pwd)" \
+              --cmd "set runtimepath+=$(pwd)/nvim-parser" \
+              -c "lua local ok, err = xpcall(function()
+                dofile('$test')
+              end, debug.traceback)
+              if not ok then
+                print(err)
+                vim.cmd('cquit 1')
+              end" \
+              -c "qa!" || exit 1
+      
+            echo "::endgroup::"
+          done
+
+
+      
+
+
