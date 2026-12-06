@@ -34,13 +34,15 @@
 
 ---@class TestCase
 ---@field input string
----@field output string
+---@field expected_output string
 
 ---@class ParsedProblem
----@field problemId integer
----@field problemStatement string
----@field sampleCases TestCase[]
----@field constraints string
+---@field title string
+---@field description string
+---@field input string
+---@field output string
+---@field constraints string[]
+---@field test_cases TestCase[]
 
 --- Defines the configuration for each language supported
 --- by cp.nvim.
