@@ -8,7 +8,7 @@ end
 
 ---Parse a CSES problem page into text sections and example test cases.
 ---@param source string HTML source
----@return table|nil problem
+---@return ParsedProblem|nil problem
 ---@return string|nil error
 function M.parse(source)
   local doc, err = html.parse(source)
@@ -17,7 +17,11 @@ function M.parse(source)
   local statement = doc:querySelector('.content div.md')
   if not title or not statement then return nil, 'CSES problem title or statement not found' end
 
-  local result = { title = trim(content.text_content(title, source)), constraints = {}, test_cases = {} }
+  ---@type ParsedProblem
+  local result = {
+    title = trim(content.text_content(title, source)),
+    description = '', input = '', output = '', constraints = {}, test_cases = {},
+  }
   local sections = { description = {}, input = {}, output = {} }
   local section, example_label, pending_input = 'description', nil, nil
   for child in statement:iter_children() do
@@ -61,7 +65,9 @@ function M.parse(source)
       end
     end
   end
-  for name, paragraphs in pairs(sections) do result[name] = table.concat(paragraphs, '\n\n') end
+  result.description = table.concat(sections.description, '\n\n')
+  result.input = table.concat(sections.input, '\n\n')
+  result.output = table.concat(sections.output, '\n\n')
   return result
 end
 
