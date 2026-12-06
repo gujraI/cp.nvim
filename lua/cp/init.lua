@@ -1,9 +1,6 @@
 local curl = require('cp.primitives.curl')
 local cses = curl.new({ base_url = 'https://cses.fi' })
-local M = {
-  parsers = { cses = require('cp.parsers.cses') },
-  judges = { cses = { client = cses, parser = require('cp.parsers.cses') } },
-}
+local M = {}
 
 ---Fetch a supported problem. The callback receives a CurlResponse.
 ---@param input string
