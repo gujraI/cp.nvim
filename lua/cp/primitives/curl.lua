@@ -49,9 +49,9 @@ function curl_wrapper:request(endpoint, method, opts)
 
 	table.insert(args, url)
 	local curlFunction = function()
-		self.last_request_time = vim.uv.now()
-		vim.system(args, { text = true }, function(result)
-			local http_response, http_code = result.stdout:match("^(.*)\n(%d%d%d)$")
+		self.last_request_time = (vim.uv or vim.loop).now()
+		local function on_exit(result)
+			local http_response, http_code = (result.stdout or ""):match("^(.*)\n(%d%d%d)$")
 			http_code = tonumber(http_code) or -1
 			http_response = http_response or result.stdout
 			--- @type CurlResponse
@@ -65,10 +65,27 @@ function curl_wrapper:request(endpoint, method, opts)
 			if opts.callback then
 				opts.callback(response)
 			end
-		end)
+		end
+		if vim.system then
+			vim.system(args, { text = true }, on_exit)
+		else
+			local stdout, stderr = {}, {}
+			local job = vim.fn.jobstart(args, {
+				stdout_buffered = true,
+				stderr_buffered = true,
+				on_stdout = function(_, data) stdout = data or {} end,
+				on_stderr = function(_, data) stderr = data or {} end,
+				on_exit = function(_, code)
+					on_exit({ code = code, stdout = table.concat(stdout, "\n"), stderr = table.concat(stderr, "\n") })
+				end,
+			})
+			if job <= 0 then
+				on_exit({ code = job, stdout = "", stderr = "Could not start curl" })
+			end
+		end
 	end
 
-	local elapsed = vim.uv.now() - self.last_request_time
+	local elapsed = (vim.uv or vim.loop).now() - self.last_request_time
 	if self.last_request_time and elapsed <= self.min_request_interval_ms then
 		vim.defer_fn(curlFunction, self.min_request_interval_ms - elapsed)
 	else
