@@ -38,6 +38,6 @@ assert(vim.deep_equal(numbered.test_cases, {
 }))
 local missing, err = cses.parse('<html><body>Not a problem</body></html>')
 assert(missing == nil and err)
-assert(require('cp').judges.cses.parser == cses)
-assert(require('cp').parsers.cses == cses)
+assert(require('cp').cses.parser == cses)
+assert(require('cp').platforms.cses.parser == cses)
 print('CSES parser tests passed')
