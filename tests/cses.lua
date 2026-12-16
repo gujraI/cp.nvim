@@ -26,6 +26,16 @@ assert(vim.deep_equal(problem.test_cases, {
   { input = '3\n3 5\n4 9\n5 8\n', expected_output = '2\n' },
   { input = '1\n', expected_output = '1\n' },
 }))
+local numbered = assert(cses.parse([[
+<div class="title-block"><h1>Permutations</h1></div>
+<div class="content"><div class="md">
+<h1 id="example1">Example 1</h1><p>Input:</p><pre>5</pre><p>Output:</p><pre>4 2 5 3 1</pre>
+<h1 id="example2">Example 2</h1><p>Input:</p><pre>3</pre><p>Output:</p><pre>NO SOLUTION</pre>
+</div></div>]]))
+assert(vim.deep_equal(numbered.test_cases, {
+  { input = '5', expected_output = '4 2 5 3 1' },
+  { input = '3', expected_output = 'NO SOLUTION' },
+}))
 local missing, err = cses.parse('<html><body>Not a problem</body></html>')
 assert(missing == nil and err)
 assert(require('cp').judges.cses.parser == cses)

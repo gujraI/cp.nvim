@@ -33,8 +33,9 @@ function M.parse(source)
         local heading = value:lower()
         if heading == 'input' or heading == 'output' or heading == 'constraints' then
           section = heading
-        elseif heading == 'example' or heading == 'examples' then
+        elseif heading == 'example' or heading == 'examples' or heading:match('^example %d+$') then
           section = 'example'
+          pending_input = nil
         else
           section = nil
         end
