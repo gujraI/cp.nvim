@@ -1,3 +1,6 @@
+local CP = require('cp')
+_G.CP = CP
+
 vim.api.nvim_create_user_command('Cp', function(opts)
-  require('cp').command(opts.args)
-end, { nargs = 1, desc = 'Fetch a competitive programming problem' })
+  CP.command(opts.args)
+end, { nargs = 1, desc = 'Fetch and parse a competitive programming problem' })

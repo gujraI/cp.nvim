@@ -1,7 +1,7 @@
 # CSES parser
 
-`require('cp').judges.cses.parser` (also available as
-`require('cp.parsers.cses')` and `require('cp').parsers.cses`) provides
+`require('cp').cses.parser` (also available as
+`require('cp.parsers.cses')` and `require('cp').platforms.cses.parser`) provides
 `parse(html)`. It uses the HTML Tree-sitter parser, which must be installed on
 Neovim's runtimepath. The function returns a problem or `nil, error` if the
 HTML parser is unavailable or the page lacks a problem title or statement.
