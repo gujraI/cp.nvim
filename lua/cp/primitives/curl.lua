@@ -67,10 +67,13 @@ function curl_wrapper:request(endpoint, method, opts)
 			end
 		end
 		if vim.system then
-			vim.system(args, { text = true }, on_exit)
+			local ok, err = pcall(vim.system, args, { text = true }, on_exit)
+			if not ok then
+				on_exit({ code = -1, stderr = tostring(err) })
+			end
 		else
 			local stdout, stderr = {}, {}
-			local job = vim.fn.jobstart(args, {
+			local ok, job = pcall(vim.fn.jobstart, args, {
 				stdout_buffered = true,
 				stderr_buffered = true,
 				on_stdout = function(_, data) stdout = data or {} end,
@@ -79,7 +82,9 @@ function curl_wrapper:request(endpoint, method, opts)
 					on_exit({ code = code, stdout = table.concat(stdout, "\n"), stderr = table.concat(stderr, "\n") })
 				end,
 			})
-			if job <= 0 then
+			if not ok then
+				on_exit({ code = -1, stderr = tostring(job) })
+			elseif job <= 0 then
 				on_exit({ code = job, stdout = "", stderr = "Could not start curl" })
 			end
 		end
